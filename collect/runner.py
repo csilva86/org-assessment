@@ -117,6 +117,8 @@ def collect_area(area, alias, snapshot, objects=None, describe_custom=False, run
     folder = snapshot / area
     if (folder / "_manifest.json").exists():
         raise CollectError(f"{folder} already has a manifest. Never reuse a snapshot: start a new one.")
+    from .gate import require                      # never production: the gate ran first (G6)
+    require(alias, snapshot)
     guard = _load_guard()
     objects = list(objects or [])
     plan = steps(area, alias, repo, objects)

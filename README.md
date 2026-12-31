@@ -19,7 +19,7 @@ Part of the [CSLLABS](https://csllabs.com) portfolio · Salesforce × Claude Cod
 
 ## Guardrails
 
-These five rules shape every part of the project. The first three are enforced by code, not by
+These rules shape every part of the project. Guardrails 1, 2, 3 and 6 are enforced by code, not by
 asking the model nicely.
 
 | # | Guardrail | How it is enforced |
@@ -29,6 +29,8 @@ asking the model nicely.
 | 3 | **The consultant approves.** | Agents draft checks; nothing runs until the requirements file says `status: approved`. Patterns enter the second brain only through `python -m brain approve`, which a second hook ([`guard_brain.py`](.claude/hooks/guard_brain.py)) keeps out of Claude's reach and which needs a person at the terminal to type the pattern id. |
 | 4 | **Code before AI.** | Every check that can be exact is Python code with a reproducible result. AI is used only for judgement calls, and those are labelled. |
 | 5 | **Every conclusion has evidence.** | Each result points to the snapshot file and path that proves it. |
+| 6 | **Never production.** | `python -m collect gate` reads the Organization record once and refuses anything that is not a sandbox, a Developer Edition or a trial/scratch org; every `collect area` refuses a snapshot without an allowed gate for the same alias. |
+| 7 | **Client folders stay sealed.** As an engine of [salesforce-delivery](https://github.com/csilva86/salesforce-delivery). | A third hook ([`guard_client.py`](.claude/hooks/guard_client.py)) blocks every read, search, write and shell command that reaches a client folder's original document, anonymisation map or restored report. |
 
 ## Guardrails in action
 
@@ -164,8 +166,12 @@ In Claude Code:
       limits and a methodology appendix
 - [x] Second brain: pattern format (rule → checks, recurring gap, lesson), client-data scan,
       approval by the consultant only (hook plus interactive `python -m brain approve`)
-- [ ] Later: hand `gaps.json` to an orchestrated development pipeline and re-run the assessment
-      to prove the gaps are closed
+- [x] Engine of [salesforce-delivery](https://github.com/csilva86/salesforce-delivery) (v1.0.0):
+      reads its `requirements.yaml`, writes snapshots, reports and `gaps.json` into the client folder,
+      `gaps.json` tested against the product's contract, org gate that never reads production,
+      client folders sealed, CI
+- [x] `gaps.json` handed to the [Salesforce Dev Pipeline](https://github.com/csilva86/salesforce-dev-pipeline),
+      and the assessment re-run to prove the gaps closed
 
 ## Author
 

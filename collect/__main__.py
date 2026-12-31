@@ -1,13 +1,16 @@
 """
 Usage:
+    python -m collect gate --alias <alias> --snapshot <snapshots/alias/timestamp>
     python -m collect area <area> --alias <alias> --snapshot <snapshots/alias/timestamp> [--objects A,B] [--describe-custom]
 
-Runs the area's read-only commands and writes <snapshot>/<area>/*.json, *.stderr.log and
+`gate` reads the Organization record once and refuses production (see collect/gate.py); every
+`area` needs an allowed gate in the same snapshot. `area` runs the area's read-only commands and writes <snapshot>/<area>/*.json, *.stderr.log and
 _manifest.json. Exit code 0 when every file is ok (or skipped), 1 when any failed, 2 when refused.
 """
 import argparse
 import sys
 
+from .gate import gate
 from .plan import AREAS, PlanError
 from .runner import CollectError, collect_area
 
@@ -22,7 +25,24 @@ def main(argv=None):
     a.add_argument("--objects", default="", help="comma-separated objects to describe (objects-config)")
     a.add_argument("--describe-custom", action="store_true",
                    help="also describe every custom object found in the org (objects-config)")
+    g = sub.add_parser("gate", help="check that the org is not production, before collecting")
+    g.add_argument("--alias", required=True)
+    g.add_argument("--snapshot", required=True)
     args = parser.parse_args(argv)
+
+    if args.command == "gate":
+        try:
+            record = gate(args.alias, args.snapshot)
+        except (CollectError, PlanError) as e:
+            print(f"Not checked: {e}", file=sys.stderr)
+            return 2
+        org = record["org"]
+        print(f"{org['Name']} ({org['Id']}): {org['OrganizationType']}, sandbox: {org['IsSandbox']}")
+        if not record["allowed"]:
+            print(f"REFUSED: {record['reason']}", file=sys.stderr)
+            return 2
+        print(f"Allowed ({record['reason']}).")
+        return 0
 
     objects = [o.strip() for o in args.objects.split(",") if o.strip()]
     try:
