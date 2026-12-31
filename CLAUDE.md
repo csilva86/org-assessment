@@ -26,6 +26,14 @@ requirements, and documents the org. It never changes the org.
 5. **Every conclusion has evidence.** Nothing goes into a report without the snapshot data
    that proves it (file and path inside the snapshot).
 
+6. **Never production.** Before collecting, `python -m collect gate --alias <alias> --snapshot
+   <snapshot>` reads the Organization record and refuses anything that is not a sandbox, a
+   Developer Edition or a trial/scratch org; `python -m collect area` refuses a snapshot without
+   an allowed gate. Never work around a refusal: tell the consultant to assess a sandbox.
+7. **Client folders stay sealed.** As an engine of salesforce-delivery, read only
+   `<client>/requisitos/requirements.yaml` and write only into `<client>/avaliacao/`. Never read
+   `entrada/`, `privado/` or `entrega/` (`.claude/hooks/guard_client.py` blocks them).
+
 ## How a run works
 
 1. **Requirements** — business rules in `requirements/<project>.yaml` (format:
@@ -51,6 +59,19 @@ requirements, and documents the org. It never changes the org.
    up to three anonymised patterns in `brain/proposals/` and scans them (`python -m brain check`).
    The consultant approves each one with `python -m brain approve` or deletes it. The
    `requirements-translator` reads the approved patterns (`python -m brain list`).
+
+## As an engine of salesforce-delivery
+
+[salesforce-delivery](https://github.com/csilva86/salesforce-delivery) pins this repository at a
+tag (`v1.0.0`) and hands over one client folder. `/run-assessment <client>/requisitos/requirements.yaml
+<alias>` then writes everything into the client folder instead of this repository:
+
+- snapshot: `<client>/avaliacao/snapshots/<alias>/<YYYY-MM-DD_HHMM>/`
+- results and reports: `<client>/avaliacao/reports/<alias>/<YYYY-MM-DD_HHMM>/` (`--out`)
+- `gaps.json` there too, in the shape of `contracts/gaps.schema.json` (the product's contract).
+
+The requirements file comes approved from the product's decision 1; its extra `origin` field is
+ignored here.
 
 ## Conventions
 

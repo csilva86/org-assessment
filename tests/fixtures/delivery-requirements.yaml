@@ -1,0 +1,39 @@
+# EXAMPLE: fictitious client. Generated from the approved solution-design.json.
+project: exemplo-biblioteca
+status: approved
+approved_by: Consultor Exemplo
+approved_on: "2026-12-29"
+
+rules:
+  - id: BR-01
+    business_rule: "Só a equipe da biblioteca cria e edita livros; os demais só consultam."
+    source: "DOC-01, seção 3"
+    origin: [FR-004]
+    checks:
+      - id: BR-01.1
+        area: objects-config
+        what: "O objeto Library_Book__c existe na org."
+        how: code
+        severity: high
+        rule: {type: objects_exist, objects: [Library_Book__c]}
+        notes: ""
+      - id: BR-01.2
+        area: permissions
+        what: "O permission set Library_Team dá Read, Create e Edit em Library_Book__c."
+        how: code
+        severity: high
+        rule: {type: object_access, permission_sets: [Library_Team], object: Library_Book__c, access: [read, create, edit]}
+        notes: ""
+
+  - id: BR-02
+    business_rule: "Um colaborador tem no máximo 3 empréstimos ativos."
+    source: "DOC-01, seção 2"
+    origin: [FR-001]
+    checks:
+      - id: BR-02.1
+        area: objects-config
+        what: "O objeto Library_Loan__c existe na org."
+        how: code
+        severity: high
+        rule: {type: objects_exist, objects: [Library_Loan__c]}
+        notes: "O limite de 3 empréstimos é provado pelos testes Apex do pipeline, não por uma verificação da org."

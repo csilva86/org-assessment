@@ -12,7 +12,16 @@ from collect.plan import PlanError, steps
 from collect.runner import CollectError, collect_area
 from checks.snapshot import Snapshot
 
+from collect import gate as gate_module
+
 KEYS = {"file", "command", "ran_at", "status", "records", "attempts", "error"}
+
+
+@pytest.fixture(autouse=True)
+def gate_passed(request, monkeypatch):
+    """Most tests here are about collection; the org gate has its own tests (marked real_gate)."""
+    if "real_gate" not in request.keywords:
+        monkeypatch.setattr(gate_module, "require", lambda alias, snapshot: None)
 
 
 def ok_query(n):
@@ -156,3 +165,67 @@ def test_describe_custom_adds_every_custom_object(tmp_path):
     assert names.count("describe-Library_Book__c.json") == 1            # no duplicate
     assert "describe-acme__Widget__c.json" in names and "describe-Case.json" in names
     assert all(f["status"] == "ok" for f in m["files"])
+
+
+# --- the org gate: never production (salesforce-delivery G6) -----------------------------------
+
+
+def org_answer(**org):
+    record = {"Id": "00D000000000001", "Name": "Demo", "OrganizationType": "Enterprise Edition",
+              "IsSandbox": False, "TrialExpirationDate": None, "InstanceName": "NA1", **org}
+    return (0, json.dumps({"status": 0, "result": {"records": [record], "totalSize": 1}}).encode(), b"")
+
+
+@pytest.mark.real_gate
+@pytest.mark.parametrize("org,allowed", [
+    ({"IsSandbox": True}, True),
+    ({"OrganizationType": "Developer Edition"}, True),
+    ({"TrialExpirationDate": "2027-01-30"}, True),
+    ({}, False),
+    ({"OrganizationType": "Unlimited Edition"}, False),
+])
+def test_the_gate_refuses_production(tmp_path, org, allowed):
+    record = gate_module.gate("demo", tmp_path / "snap", run=FakeSf(org_answer(**org)))
+    assert record["allowed"] is allowed
+    saved = json.loads((tmp_path / "snap" / "_org_gate.json").read_text(encoding="utf-8"))
+    assert saved["allowed"] is allowed and saved["org"]["Id"] == "00D000000000001"
+
+
+@pytest.mark.real_gate
+def test_collection_needs_an_allowed_gate_for_the_same_alias(tmp_path):
+    fake = FakeSf((0, ok_query(1), b""))
+    with pytest.raises(CollectError, match="no org gate"):
+        collect_area("limits", "demo", tmp_path / "a", run=fake, sleep=lambda s: None)
+    gate_module.gate("demo", tmp_path / "b", run=FakeSf(org_answer()))
+    with pytest.raises(CollectError, match="refused"):
+        collect_area("limits", "demo", tmp_path / "b", run=fake, sleep=lambda s: None)
+    gate_module.gate("demo", tmp_path / "c", run=FakeSf(org_answer(IsSandbox=True)))
+    with pytest.raises(CollectError, match="is for 'demo', not 'other'"):
+        collect_area("limits", "other", tmp_path / "c", run=fake, sleep=lambda s: None)
+    assert fake.calls == [], "nothing was collected before the gate"
+    m = collect_area("limits", "demo", tmp_path / "c", run=fake, sleep=lambda s: None)
+    assert m["files"]
+
+
+@pytest.mark.real_gate
+def test_the_gate_is_never_reused_and_says_why_it_failed(tmp_path):
+    gate_module.gate("demo", tmp_path / "s", run=FakeSf(org_answer(IsSandbox=True)))
+    with pytest.raises(CollectError, match="already has an org gate"):
+        gate_module.gate("demo", tmp_path / "s", run=FakeSf(org_answer(IsSandbox=True)))
+    with pytest.raises(CollectError, match="No AuthInfo"):
+        gate_module.gate("demo", tmp_path / "t", run=FakeSf((1, b"", b"Error: No AuthInfo found for demo")))
+
+
+@pytest.mark.real_gate
+def test_gate_cli(tmp_path, capsys):
+    from collect import gate as g
+    original = g.run_sf
+    try:
+        g.run_sf = FakeSf(org_answer())
+        assert main(["gate", "--alias", "demo", "--snapshot", str(tmp_path / "p")]) == 2
+        assert "REFUSED" in capsys.readouterr().err
+        g.run_sf = FakeSf(org_answer(OrganizationType="Developer Edition"))
+        assert main(["gate", "--alias", "demo", "--snapshot", str(tmp_path / "q")]) == 0
+        assert "Allowed (Developer Edition)" in capsys.readouterr().out
+    finally:
+        g.run_sf = original
